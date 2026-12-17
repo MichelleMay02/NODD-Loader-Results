@@ -12,14 +12,23 @@ const REF_STYLE = {   // dash pattern per reference on the skew-T
 };
 
 const PRESETS = {
+    ccny:       { lat: 40.82, lon: -73.95 },
     fairbanks:  { lat: 64.84, lon: -147.72 },
     anchorage:  { lat: 61.22, lon: -149.90 },
     utqiagvik:  { lat: 71.29, lon: -156.79 },
     nome:       { lat: 64.50, lon: -165.41 }
 };
 
+const POLAR_VIEWS = {
+  "map-north": { hemisphere: 1,  centralLon: -150, minLat: 50 },
+  "map-south": { hemisphere: -1, centralLon: 0,    minLat: 50 }
+};
+
+const DEG = Math.PI / 180;
+const polarBase = new Map();
 let INDEX = null;
 const tileCache = new Map();
+
 
 // ---------------------------------------------------------------- state & URL
 function readHash() {
@@ -185,6 +194,7 @@ function onPointSubmit(e) {
 }
 
 function drawMarker() {
+  drawPolarMarkers();
   const mk = $("marker");
   if (S.lat === null) { mk.hidden = true; return; }
   const c = INDEX.cell_deg;
@@ -809,6 +819,104 @@ function hookProfRow(row, rd, groups, label, pTop, pBot) {
     hit.addEventListener("mouseleave", () => guides.forEach((g) => g.setAttribute("visibility", "hidden")));
   });
 }
+// ---------------------------------------------------------------- polar maps
+
+// Convert normalized polar coordinates to latitude and longitude
+function polarToLatLon(x, y, settings) {
+  const r = Math.hypot(x, y);
+  if (r > 1) return null;
+  const maxAngle = (90 - settings.minLat) * DEG;
+  const angle = 2 * Math.atan(r * Math.tan(maxAngle / 2));
+  const lat = settings.hemisphere * (90 - angle / DEG);
+  let lon = settings.centralLon + Math.atan2(x, settings.hemisphere * y) / DEG;
+  lon = ((lon + 180) % 360 + 360) % 360 - 180;
+  return { lat, lon };
+}
+// Convert latitude and longitude to normalized polar coordinates
+function latLonToPolar(lat, lon, settings) {
+  if (lat * settings.hemisphere < settings.minLat) return null;
+  const maxAngle = (90 - settings.minLat) * DEG;
+  const angle = (90 - Math.abs(lat)) * DEG;
+  const r = Math.tan(angle / 2) / Math.tan(maxAngle / 2);
+  const theta = (lon - settings.centralLon) * DEG;
+  return { x: r * Math.sin(theta), y: settings.hemisphere * r * Math.cos(theta) };
+}
+
+// Reproject the global image onto a polar stereographic canvas
+function drawPolarMap(canvas, source, settings) {
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const radius = Math.min(W, H) / 2;
+  const output = ctx.createImageData(W, H);
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const x = (px + 0.5 - W / 2) / radius;
+      const y = (py + 0.5 - H / 2) / radius;
+      const location = polarToLatLon(x, y, settings);
+      if (!location) continue;
+      const sx = Math.min(source.width - 1, Math.floor((location.lon + 180) / 360 * source.width));
+      const sy = Math.max(0, Math.min(source.height - 1, Math.floor((90 - location.lat) / 180 * source.height)));
+      const si = (sy * source.width + sx) * 4;
+      const ti = (py * W + px) * 4;
+      for (let k = 0; k < 4; k++) output.data[ti + k] = source.data[si + k];
+    }
+  }
+  ctx.putImageData(output, 0, 0);
+  polarBase.set(canvas.id, output);
+}
+// Draw the selected location on both polar maps
+function drawPolarMarkers() {
+  for (const [id, settings] of Object.entries(POLAR_VIEWS)) {
+    const canvas = $(id), base = polarBase.get(id);
+    if (!canvas || !base) continue;
+    const ctx = canvas.getContext("2d");
+    ctx.putImageData(base, 0, 0);
+    if (S.lat === null || S.lon === null) continue;
+    const point = latLonToPolar(S.lat, S.lon, settings);
+    if (!point) continue;
+    const radius = Math.min(canvas.width, canvas.height) / 2;
+    const x = canvas.width / 2 + point.x * radius;
+    const y = canvas.height / 2 + point.y * radius;
+
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = "red";
+    ctx.fill();
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+}
+// Generate both polar views from the current global map
+function drawPolarViews() {
+  const img = $("map");
+  if (!img.complete || !img.naturalWidth) return;
+  const temporary = document.createElement("canvas");
+  temporary.width = img.naturalWidth;
+  temporary.height = img.naturalHeight;
+  const ctx = temporary.getContext("2d");
+  ctx.drawImage(img, 0, 0);
+  const source = ctx.getImageData(0, 0, temporary.width, temporary.height);
+
+  for (const [id, settings] of Object.entries(POLAR_VIEWS)) {
+    const canvas = $(id);
+    if (canvas) drawPolarMap(canvas, source, settings);
+  }
+  drawPolarMarkers();
+}
+
+// Convert a polar map click into a sounding location
+function onPolarClick(e, canvas, settings) {
+  const r = canvas.getBoundingClientRect();
+  const px = (e.clientX - r.left) / r.width * canvas.width;
+  const py = (e.clientY - r.top) / r.height * canvas.height;
+  const radius = Math.min(canvas.width, canvas.height) / 2;
+  const x = (px - canvas.width / 2) / radius;
+  const y = (py - canvas.height / 2) / radius;
+  const location = polarToLatLon(x, y, settings);
+  if (location) pick(location.lat, location.lon);
+}
 
 // ---------------------------------------------------------------- start
 async function init() {
@@ -827,6 +935,7 @@ async function init() {
     + `${INDEX.generated_utc.replace("T", " ").replace("+00:00", "")} UTC`;
   $("day").innerHTML = INDEX.days.map((d) =>
     `<option value="${d.day}">${d.day}${d.refs && d.refs.length ? " · " + d.refs.join(" · ") : ""}</option>`).join("");
+
   readHash();
   setupSeg("pass", "pass"); setupSeg("var", "var"); setupSeg("view", "view"); setupSeg("ref", "ref");
   $("day").addEventListener("change", (e) => { S.day = e.target.value; render(); });
@@ -835,10 +944,24 @@ async function init() {
   $("prof-group").addEventListener("change", (e) => { S.group = e.target.value; writeHash(); renderProfiles(); });
   $("map-wrap").addEventListener("click", onMapClick);
   $("point").addEventListener("submit", onPointSubmit);
-  for (const [id, location] of Object.entries(PRESETS)) {
-    $(id).addEventListener("click", () => pick(location.lat, location.lon));
+
+  // NEW: Update polar maps when the global image loads
+  $("map").addEventListener("load", drawPolarViews);
+
+  // NEW: Enable interactive polar map selection
+  for (const [id, settings] of Object.entries(POLAR_VIEWS)) {
+    const canvas = $(id);
+    if (canvas) canvas.addEventListener("click", (e) => onPolarClick(e, canvas, settings));
   }
+
+  // Location presets
+  for (const [id, location] of Object.entries(PRESETS)) {
+    const button = $(id);
+    if (button) button.addEventListener("click", () => pick(location.lat, location.lon));
+  }
+
   if (S.lat !== null) { $("in-lat").value = S.lat.toFixed(2); $("in-lon").value = S.lon.toFixed(2); }
   render();
+  drawPolarViews(); // NEW: Initial polar map rendering
 }
 init();

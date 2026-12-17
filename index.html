@@ -53,6 +53,21 @@
       <div class="cbar-title" id="cbar-title"></div>
     </div>
     <p class="hint" id="view-hint"></p>
+    <!-- Northern and Southern Hemisphere polar maps -->
+    <div class="polar-grid">
+
+      <figure class="polar-panel">
+        <h3>Arctic Polar View</h3>
+        <canvas id="map-north" width="400" height="400"></canvas>
+        <figcaption>50°N–90°N | Click to view sounding</figcaption>
+      </figure>
+
+      <figure class="polar-panel">
+        <h3>Antarctic Polar View</h3>
+        <canvas id="map-south" width="400" height="400"></canvas>
+        <figcaption>50°S–90°S | Click to view sounding</figcaption>
+      </figure>
+</div>
   </section>
 
   <section class="panel skew-panel">
@@ -61,6 +76,7 @@
       <label>Lat <input id="in-lat" inputmode="decimal" placeholder="64.84" size="7"></label>
       <label>Lon <input id="in-lon" inputmode="decimal" placeholder="−147.72" size="7"></label>
       <button type="submit">Show</button>
+      <button type="button" id="ccny" class="link">CCNY</button>
       <button type="button" id="fairbanks" class="link">Fairbanks</button>
       <button type="button" id="anchorage" class="link">Anchorage</button>
       <button type="button" id="utqiagvik" class="link">Utqiaġvik</button>

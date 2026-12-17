@@ -151,3 +151,9 @@ table.cape tbody th { text-align: left; font-weight: 600; }
 table.cape .dim { color: var(--muted); font-size: 11px; }
 #cape .hint { font-size: 12px; margin-top: 6px; }
 .layout > * { min-width: 0; }   /* wide content (the CAPE table) scrolls inside its panel */
+.polar-grid {display: grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap: 16px;margin-top: 20px;}
+.polar-panel {margin: 0;text-align: center;min-width: 0;}
+.polar-panel h3 {margin-bottom: 10px;}
+.polar-panel canvas {display: block;width: 100%;height: auto;cursor: crosshair;}
+.polar-panel figcaption {font-size: 12px;color: var(--muted);margin-top: 8px;}
+@media (max-width: 600px) {.polar-grid {grid-template-columns: 1fr;}}
