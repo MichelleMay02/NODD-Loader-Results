@@ -10,7 +10,14 @@ const REF_STYLE = {   // dash pattern per reference on the skew-T
   IFS: { dash: "7 4", width: 1.7, sw: "dash", label: "IFS" },
   ERA5: { dash: "1.5 3.5", width: 2.2, sw: "dot", label: "ERA5" },
 };
-const PRESETS = { ccny: { lat: 40.82, lon: -73.95 } };
+
+const PRESETS = {
+    fairbanks:  { lat: 64.84, lon: -147.72 },
+    anchorage:  { lat: 61.22, lon: -149.90 },
+    utqiagvik:  { lat: 71.29, lon: -156.79 },
+    nome:       { lat: 64.50, lon: -165.41 }
+};
+
 let INDEX = null;
 const tileCache = new Map();
 
@@ -171,7 +178,7 @@ function onPointSubmit(e) {
   const num = (s) => parseFloat(String(s).replace("−", "-"));
   const lat = num($("in-lat").value), lon = num($("in-lon").value);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 360) {
-    $("info").textContent = "Enter a latitude (−90 to 90) and longitude (−180 to 180), e.g. 40.82, −73.95.";
+    $("info").textContent = "Enter a latitude (−90 to 90) and longitude (−180 to 180), e.g. 64.84, −147.72.";
     return;
   }
   pick(lat, lon);
@@ -828,7 +835,9 @@ async function init() {
   $("prof-group").addEventListener("change", (e) => { S.group = e.target.value; writeHash(); renderProfiles(); });
   $("map-wrap").addEventListener("click", onMapClick);
   $("point").addEventListener("submit", onPointSubmit);
-  $("ccny").addEventListener("click", () => pick(PRESETS.ccny.lat, PRESETS.ccny.lon));
+  for (const [id, location] of Object.entries(PRESETS)) {
+    $(id).addEventListener("click", () => pick(location.lat, location.lon));
+  }
   if (S.lat !== null) { $("in-lat").value = S.lat.toFixed(2); $("in-lon").value = S.lon.toFixed(2); }
   render();
 }
